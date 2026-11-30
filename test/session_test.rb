@@ -30,7 +30,13 @@ class Tripletex::SessionTest < Minitest::Test
       body: {refreshToken: "tlxr_refresh", ttlSeconds: 3600}
   end
 
-  def test_a_token_tripletex_refuses_as_invalid_is_an_authentication_error
+  def test_a_consumer_token_tripletex_refuses_is_a_configuration_error
+    respond_with_json({status: 422, validationMessages: [{field: "arg:consumerToken"}]}, status: 422)
+
+    assert_raises(Tripletex::Errors::ConfigurationError) { build_session.authenticate { it } }
+  end
+
+  def test_an_employee_token_tripletex_refuses_is_an_authentication_error
     respond_with_json({status: 422, validationMessages: [{field: "arg:employeeToken"}]}, status: 422)
 
     error = assert_raises(Tripletex::Errors::AuthenticationError) { build_session.authenticate { it } }
