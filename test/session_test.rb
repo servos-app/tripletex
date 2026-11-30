@@ -7,8 +7,8 @@ class Tripletex::SessionTest < Minitest::Test
     respond_with_sessions("session-token")
 
     assert_equal "session-token", build_session(now: Time.utc(2026, 10, 4, 22, 30)).authenticate { it }
-    assert_tripletex_request last_request, "POST", "/token/session/:create", auth: nil,
-      body: {consumerToken: "consumer-token", employeeToken: "employee-token", expirationDate: "2026-10-06"}
+    assert_tripletex_request last_request, "PUT", "/token/session/:create", auth: nil,
+      query: {consumerToken: "consumer-token", employeeToken: "employee-token", expirationDate: "2026-10-06"}
   end
 
   def test_expires_a_winter_token_at_oslos_next_midnight
@@ -17,7 +17,7 @@ class Tripletex::SessionTest < Minitest::Test
 
       build_session(now:).authenticate { it }
 
-      assert_equal date, JSON.parse(last_request.body).fetch("expirationDate")
+      assert_equal date, URI.decode_www_form(last_request.uri.query).to_h.fetch("expirationDate")
     end
   end
 
@@ -28,6 +28,32 @@ class Tripletex::SessionTest < Minitest::Test
     assert_equal "session-token", session.authenticate { it }
     assert_tripletex_request last_request, "POST", "/token/session/:createFromRefreshToken", auth: nil,
       body: {refreshToken: "tlxr_refresh", ttlSeconds: 3600}
+  end
+
+  def test_a_consumer_token_tripletex_refuses_is_a_configuration_error
+    respond_with_json({status: 422, validationMessages: [{field: "arg:consumerToken"}]}, status: 422)
+
+    assert_raises(Tripletex::Errors::ConfigurationError) { build_session.authenticate { it } }
+  end
+
+  def test_an_employee_token_tripletex_refuses_is_an_authentication_error
+    respond_with_json({status: 422, validationMessages: [{field: "arg:employeeToken"}]}, status: 422)
+
+    error = assert_raises(Tripletex::Errors::AuthenticationError) { build_session.authenticate { it } }
+
+    assert_equal 422, error.status
+  end
+
+  def test_a_malformed_employee_token_is_an_authentication_error
+    respond_with_json({status: 422, validationMessages: [{field: "employeeToken"}]}, status: 422)
+
+    assert_raises(Tripletex::Errors::AuthenticationError) { build_session.authenticate { it } }
+  end
+
+  def test_another_invalid_field_when_minting_stays_a_validation_error
+    respond_with_json({status: 422, validationMessages: [{field: "arg:expirationDate"}]}, status: 422)
+
+    assert_raises(Tripletex::Errors::ValidationError) { build_session.authenticate { it } }
   end
 
   def test_reuses_its_token_across_calls

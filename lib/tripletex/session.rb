@@ -4,6 +4,12 @@ module Tripletex
   # sold to many companies.
   class Session
     REFRESHED_TOKEN_SECONDS = 3600
+    # Tripletex refuses a consumer or employee token it doesn't know, or no longer knows, with a 422 naming the token,
+    # not with a 401: `arg:employeeToken` for an unknown token, `employeeToken` for a malformed one. The consumer token
+    # is the integrator's own, so its refusal is a configuration error, while the employee token's is the customer's to
+    # replace.
+    CONSUMER_TOKEN_FIELD = "consumerToken"
+    EMPLOYEE_TOKEN_FIELD = "employeeToken"
 
     def initialize(connection, consumer_token:, employee_token:, refresh_token:, clock: Time)
       @connection = connection
@@ -37,11 +43,23 @@ module Tripletex
         post("/token/session/:createFromRefreshToken",
           refreshToken: @refresh_token, ttlSeconds: REFRESHED_TOKEN_SECONDS)
       else
-        post("/token/session/:create", **@token_pair, expirationDate: expiration_date)
+        put("/token/session/:create", **@token_pair, expirationDate: expiration_date)
       end
+    rescue Errors::ValidationError => error
+      raise Errors::ConfigurationError, "Tripletex refused the consumer token" if names?(error, CONSUMER_TOKEN_FIELD)
+      raise Errors::AuthenticationError, error.response if names?(error, EMPLOYEE_TOKEN_FIELD)
+
+      raise
+    end
+
+    def names?(error, field)
+      error.validation_messages.any? { |message| message["field"].to_s.delete_prefix("arg:") == field }
     end
 
     def post(path, **body) = @connection.request(:post, path, body:).value
+
+    # Tripletex takes the tokens a session is minted from as query parameters.
+    def put(path, **params) = @connection.request(:put, path, params:).value
 
     # Tripletex expires the token when its Oslo clock reaches this date. Tomorrow can leave only seconds before
     # midnight; the retry in `authenticate` covers that.
