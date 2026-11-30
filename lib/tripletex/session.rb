@@ -4,6 +4,9 @@ module Tripletex
   # sold to many companies.
   class Session
     REFRESHED_TOKEN_SECONDS = 3600
+    # Tripletex refuses a consumer or employee token it doesn't know, or no longer knows, with a 422 naming the token,
+    # not with a 401.
+    TOKEN_FIELDS = %w[arg:consumerToken arg:employeeToken].freeze
 
     def initialize(connection, consumer_token:, employee_token:, refresh_token:, clock: Time)
       @connection = connection
@@ -39,7 +42,13 @@ module Tripletex
       else
         put("/token/session/:create", **@token_pair, expirationDate: expiration_date)
       end
+    rescue Errors::ValidationError => error
+      raise unless refused_token?(error)
+
+      raise Errors::AuthenticationError, error.response
     end
+
+    def refused_token?(error) = error.validation_messages.any? { |message| TOKEN_FIELDS.include?(message["field"]) }
 
     def post(path, **body) = @connection.request(:post, path, body:).value
 

@@ -30,6 +30,20 @@ class Tripletex::SessionTest < Minitest::Test
       body: {refreshToken: "tlxr_refresh", ttlSeconds: 3600}
   end
 
+  def test_a_token_tripletex_refuses_as_invalid_is_an_authentication_error
+    respond_with_json({status: 422, validationMessages: [{field: "arg:employeeToken"}]}, status: 422)
+
+    error = assert_raises(Tripletex::Errors::AuthenticationError) { build_session.authenticate { it } }
+
+    assert_equal 422, error.status
+  end
+
+  def test_another_invalid_field_when_minting_stays_a_validation_error
+    respond_with_json({status: 422, validationMessages: [{field: "arg:expirationDate"}]}, status: 422)
+
+    assert_raises(Tripletex::Errors::ValidationError) { build_session.authenticate { it } }
+  end
+
   def test_reuses_its_token_across_calls
     respond_with_sessions("first", "second")
     session = build_session
