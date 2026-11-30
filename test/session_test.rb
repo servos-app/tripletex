@@ -44,6 +44,12 @@ class Tripletex::SessionTest < Minitest::Test
     assert_equal 422, error.status
   end
 
+  def test_a_malformed_employee_token_is_an_authentication_error
+    respond_with_json({status: 422, validationMessages: [{field: "employeeToken"}]}, status: 422)
+
+    assert_raises(Tripletex::Errors::AuthenticationError) { build_session.authenticate { it } }
+  end
+
   def test_another_invalid_field_when_minting_stays_a_validation_error
     respond_with_json({status: 422, validationMessages: [{field: "arg:expirationDate"}]}, status: 422)
 
