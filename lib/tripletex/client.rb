@@ -5,16 +5,21 @@ module Tripletex
       test: "https://api-test.tripletex.tech/v2"
     }.freeze
 
-    # `company_id` 0 is the token owner's own company; an accountant's token names a client company instead.
-    def initialize(
-      consumer_token: nil, employee_token: nil, refresh_token: nil, company_id: 0, environment: :production,
-      transport: Transport
-    )
-      base_url = ENVIRONMENTS.fetch(environment.to_sym) do
+    def self.base_url(environment)
+      ENVIRONMENTS.fetch(environment.to_sym) do
         raise Errors::ConfigurationError, "Unknown Tripletex environment #{environment}"
       end
-      @connection = Connection.new(base_url, transport:)
-      @session = Session.new(@connection, consumer_token:, employee_token:, refresh_token:)
+    end
+
+    # `company_id` 0 is the token owner's own company; an accountant's token names a client company instead. An
+    # `oauth` session (see OAuth#client) acts for the one company it was granted for, so it takes no `company_id`.
+    def initialize(
+      consumer_token: nil, employee_token: nil, refresh_token: nil, oauth: nil, company_id: 0,
+      environment: :production, transport: Transport
+    )
+      @connection = Connection.new(self.class.base_url(environment), transport:)
+      @oauth = oauth
+      @session = oauth || Session.new(@connection, consumer_token:, employee_token:, refresh_token:)
       @company_id = company_id.to_s
     end
 
@@ -39,7 +44,9 @@ module Tripletex
     private
 
     def request(method, path, **)
-      @session.authenticate { |token| @connection.request(method, path, basic_auth: [@company_id, token], **) }
+      @session.authenticate { |token| @connection.request(method, path, **authorization(token), **) }
     end
+
+    def authorization(token) = @oauth ? {bearer: token} : {basic_auth: [@company_id, token]}
   end
 end
