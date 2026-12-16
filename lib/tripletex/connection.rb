@@ -13,14 +13,16 @@ module Tripletex
       @transport = transport
     end
 
-    def request(method, path, params: {}, body: nil, basic_auth: nil)
+    def request(method, path, params: {}, body: nil, form: nil, basic_auth: nil, bearer: nil)
       http_request = HTTP_METHODS.fetch(method).new(build_uri(path, params))
       http_request.basic_auth(*basic_auth) if basic_auth
+      http_request["Authorization"] = "Bearer #{bearer}" if bearer
 
       if body
         http_request["Content-Type"] = "application/json"
         http_request.body = body.to_json
       end
+      http_request.set_form_data(form.compact) if form
 
       perform(http_request).tap do |response|
         raise Errors.for(response) unless response.success?
